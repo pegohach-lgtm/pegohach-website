@@ -32,7 +32,7 @@ for f in sorted(glob.glob('posts/*.md'),reverse=True):
     posts.append(dict(m,slug=os.path.basename(f)[11:-3],html='\n'.join(out),refs=rs))
 def card(p,pre=''):
     u=f'{pre}insights/{p["slug"]}.html'
-    pic=f'<a class="pic" href="{u}" tabindex="-1" aria-hidden="true"><img src="{pre}{p["image"]}" alt="" width="1600" height="840" loading="lazy"></a>' if p['image'] else ''
+    pic=f'<a class="pic" href="{u}" aria-label="Read the article: {html.escape(p["title"])}"><img src="{pre}{p["image"]}" alt="{html.escape(p["alt"])}" width="1600" height="840" loading="lazy"></a>' if p['image'] else ''
     return f'<article>{pic}<div><p class="w">{p["topic"]}<br><time>Published {p["day"]}</time></p><h3><a href="{u}">{html.escape(p["title"])}</a></h3><p class="s">{html.escape(p["summary"])}</p><a class="m" href="{u}">Read the article</a></div></article>'
 idx=src
 if posts: idx=idx.replace('@@CARDS@@',''.join(card(p) for p in posts[:3])+('<p><a class="m" href="insights.html">All articles</a></p>' if len(posts)>3 else ''))
