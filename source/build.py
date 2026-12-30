@@ -1,0 +1,63 @@
+"""Builds index.html, insights.html and insights/<slug>.html from body.html and posts/*.md.
+Only posts with 'status: published' go live. Use: python3 build.py [--drafts]"""
+import base64,glob,html,os,re,sys
+drafts='--drafts' in sys.argv
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+OUT=os.environ.get('OUT') or ('..' if os.path.basename(os.getcwd())=='source' else '.')
+mark='data:image/png;base64,'+base64.b64encode(open('mark.png','rb').read()).decode()
+src=open('body.html').read()
+def inline(t):
+    return re.sub(r'\*\*(.+?)\*\*',r'<strong>\1</strong>',html.escape(t,quote=False))
+def chart(block):
+    """[chart] Title / label | value | (optional *) rows / Source: ... last line"""
+    L=block.splitlines(); rows=[[x.strip() for x in l.split('|')] for l in L[1:-1]]
+    top=max(float(r[1]) for r in rows)
+    return f'<figure><figcaption>{inline(L[0][7:].strip())}</figcaption>'+''.join(f'<div class="b{" hi" if len(r)>2 else ""}"><span>{r[0]}</span><i style="width:{float(r[1])/top*78:.0f}%"></i><b>{r[1]}</b></div>' for r in rows)+f'<p class="src">{inline(L[-1])}</p></figure>'
+posts=[]
+for f in sorted(glob.glob('posts/*.md'),reverse=True):
+    head,body=open(f).read().split('\n---\n',1)
+    m=dict(l.split(': ',1) for l in head.splitlines())
+    if m['status']!='published' and not drafts: continue
+    body,_,refs=body.partition('\n===\n')
+    out=[]
+    for b in body.strip().split('\n\n'):
+        if b.startswith('[chart]'): out.append(chart(b))
+        elif b.startswith('## '): out.append(f'<h2>{inline(b[3:])}</h2>')
+        elif b.startswith('- '): out.append('<ul>'+''.join(f'<li>{inline(l[2:])}</li>' for l in b.splitlines())+'</ul>')
+        else: out.append(f'<p>{inline(b)}</p>')
+    rs=''.join('<li><a href="{1}">{0}</a></li>'.format(*map(html.escape,map(str.strip,l.split('|')))) for l in refs.strip().splitlines())
+    posts.append(dict(m,slug=os.path.basename(f)[11:-3],html='\n'.join(out),refs=rs))
+def card(p,pre=''):
+    u=f'{pre}insights/{p["slug"]}.html'
+    return f'<article><p class="w">{p["topic"]}, {p["date"]}</p><h3><a href="{u}">{html.escape(p["title"])}</a></h3><p class="s">{html.escape(p["summary"])}</p><a class="m" href="{u}">Read the article</a></article>'
+idx=src
+if posts: idx=idx.replace('@@CARDS@@',''.join(card(p) for p in posts[:3])+('<p><a class="m" href="insights.html">All articles</a></p>' if len(posts)>3 else ''))
+else:
+    idx=idx.replace(' weekly Insights commentary,','')
+    idx=re.sub(r'<style>\n\.ins\{.*?</section>\n','',idx,flags=re.S).replace('<a href="#insights">Insights</a>','')
+def put(p,t):
+    p=os.path.join(OUT,p)
+    os.makedirs(os.path.dirname(p) or '.',exist_ok=True); open(p,'w').write(t.replace('@@MARK@@',mark))
+put('index.html',idx)
+base=src[:src.index('<main')]; foot=src[src.index('<footer'):]
+footcss='footer{background:var(--navy);color:#dbe8ee;font-size:15px}footer .in{display:flex;flex-wrap:wrap;gap:8px 32px;justify-content:space-between;padding-block:28px}footer a{color:#fff}'
+def page(title,desc,path,main,up):
+    t=base+f'<style>{footcss}</style>'+main+foot.replace('href="#top"','href="#"')
+    t=re.sub(r'<title>.*?</title>',f'<title>{html.escape(title)}</title>',t)
+    t=re.sub(r'<script type="application/ld\+json">.*?</script>','',t)
+    t=re.sub(r'<meta name="claude:search"[^>]*>',f'<meta name="claude:search" content="Commentary from PegoHach Consult. {html.escape(desc)}">',t)
+    t=re.sub(r'(<meta name="description" content=")[^"]*',lambda m:m[1]+html.escape(desc),t)
+    t=re.sub(r'(<meta property="og:title" content=")[^"]*',lambda m:m[1]+html.escape(title),t)
+    t=re.sub(r'(<meta property="og:description" content=")[^"]*',lambda m:m[1]+html.escape(desc),t)
+    t=t.replace('https://www.pegohach.com/"',f'https://www.pegohach.com/{path}"').replace('href="#top"',f'href="{up}index.html"')
+    t=re.sub(r'href="#(services|work|insights|writing|about|contact)"',rf'href="{up}index.html#\1"',t)
+    put(path,t)
+acss='''.art{max-width:760px;margin:auto;padding:clamp(36px,6vw,72px) 18px}.art h1{font-size:clamp(38px,5.4vw,60px);color:var(--navy)}.art .w{color:var(--teal);font-weight:600;margin-bottom:14px}.art .lede{font-size:20px;color:var(--soft);margin:20px 0 8px}.art p{margin-top:18px;font-size:17px;line-height:1.7}.art h2{font-size:34px;margin-top:40px}.art ul{margin:16px 0 0;padding-left:22px;font-size:17px}.art li+li{margin-top:8px}
+figure{margin:28px 0;background:var(--pale);padding:24px}figcaption{font-weight:600;margin-bottom:14px}.b{display:flex;align-items:center;gap:12px;margin:9px 0}.b span{width:44px}.b i{height:30px;background:var(--teal)}.b.hi i{background:var(--gold)}.art .src{font-size:14px;color:var(--soft);margin-top:12px}
+.end{border-top:2px solid var(--teal);margin-top:44px;padding-top:20px}.art .end p,.art .end ul{font-size:15px;margin-top:10px}'''
+for p in posts:
+    page(p['title'],p['summary'],f'insights/{p["slug"]}.html',f'''<style>{acss}</style><main class="art"><p class="w">{p["topic"]}, {p["date"]}</p><h1>{html.escape(p["title"])}</h1><p class="lede">{html.escape(p["summary"])}</p>
+{p["html"]}
+<div class="end"><h3>Sources</h3><ul>{p["refs"]}</ul><p>PegoHach Consult commentary is for general information. It does not represent the views of our clients or of any institution our consultants work with, and it is not financial advice.</p><p><a href="../index.html#insights">More insights</a></p></div></main>''','../')
+if posts: page('Insights','Weekly commentary on the economy, agriculture, jobs, health and public finance.','insights.html','<style>.cards{display:grid;gap:36px;max-width:820px}.cards article{border-top:2px solid var(--teal);padding-top:18px}.cards .w{color:var(--teal);font-weight:600;font-size:15px}.cards h3{font-size:32px;margin:6px 0 10px}.cards .m{display:inline-block;padding:12px 0;font-weight:600}</style><main class="in sec"><h1 style="margin-bottom:40px;color:var(--navy)">Insights</h1><div class="cards">'+''.join(card(p) for p in posts)+'</div></main>','')
+print([p['slug'] for p in posts])
