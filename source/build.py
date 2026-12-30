@@ -39,6 +39,7 @@ def put(p,t):
     p=os.path.join(OUT,p)
     os.makedirs(os.path.dirname(p) or '.',exist_ok=True); open(p,'w').write(t.replace('@@MARK@@',mark))
 put('index.html',idx)
+if not posts: src=src.replace('<a href="#insights">Insights</a>','')
 base=src[:src.index('<main')]; foot=src[src.index('<footer'):]
 footcss='footer{background:var(--navy);color:#dbe8ee;font-size:15px}footer .in{display:flex;flex-wrap:wrap;gap:8px 32px;justify-content:space-between;padding-block:28px}footer a{color:#fff}'
 def page(title,desc,path,main,up):
@@ -60,4 +61,13 @@ for p in posts:
 {p["html"]}
 <div class="end"><h3>Sources</h3><ul>{p["refs"]}</ul><p>PegoHach Consult commentary is for general information. It does not represent the views of our clients or of any institution our consultants work with, and it is not financial advice.</p><p><a href="../index.html#insights">More insights</a></p></div></main>''','../')
 if posts: page('Insights','Weekly commentary on the economy, agriculture, jobs, health and public finance.','insights.html','<style>.cards{display:grid;gap:36px;max-width:820px}.cards article{border-top:2px solid var(--teal);padding-top:18px}.cards .w{color:var(--teal);font-weight:600;font-size:15px}.cards h3{font-size:32px;margin:6px 0 10px}.cards .m{display:inline-block;padding:12px 0;font-weight:600}</style><main class="in sec"><h1 style="margin-bottom:40px;color:var(--navy)">Insights</h1><div class="cards">'+''.join(card(p) for p in posts)+'</div></main>','')
+if not drafts:
+    f=os.path.join(OUT,'index.html'); t=open(f).read()
+    open(f,'w').write(t.replace('<title>PegoHach Consult</title>','<title>PegoHach Consult | Economics, public health and M&amp;E consultancy, Lusaka</title>'))
+    page('Page not found','The page you asked for is not on the PegoHach Consult website.','404.html','<main class="in sec" style="min-height:52vh"><h1 style="color:var(--navy)">Page not found</h1><p style="margin:18px 0 28px;max-width:48ch">The page may have moved or the address may be mistyped.</p><a class="btn" href="/">Go to the home page</a></main>','/')
+    f=os.path.join(OUT,'404.html'); t=open(f).read()
+    open(f,'w').write(re.sub(r'<link rel="canonical"[^>]*>','<meta name="robots" content="noindex">',t).replace('/index.html','/'))
+    urls=['']+(['insights.html'] if posts else [])+[f'insights/{p["slug"]}.html' for p in posts]
+    put('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join(f'<url><loc>https://www.pegohach.com/{u}</loc></url>' for u in urls)+'</urlset>\n')
+    put('robots.txt','User-agent: *\nAllow: /\nSitemap: https://www.pegohach.com/sitemap.xml\n')
 print([p['slug'] for p in posts])
