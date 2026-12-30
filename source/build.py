@@ -1,6 +1,8 @@
 """Builds index.html, insights.html and insights/<slug>.html from body.html and posts/*.md.
 Only posts with 'status: published' go live. Use: python3 build.py [--drafts]"""
-import base64,glob,html,os,re,sys
+import base64,datetime,glob,html,os,re,shutil,sys
+from urllib.parse import quote
+def link(p): return f"https://www.pegohach.com/insights/{p['slug']}.html"
 drafts='--drafts' in sys.argv
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 OUT=os.environ.get('OUT') or ('..' if os.path.basename(os.getcwd())=='source' else '.')
@@ -18,6 +20,7 @@ for f in sorted(glob.glob('posts/*.md'),reverse=True):
     head,body=open(f).read().split('\n---\n',1)
     m=dict(l.split(': ',1) for l in head.splitlines())
     if m['status']!='published' and not drafts: continue
+    d=datetime.datetime.strptime(m['date'],'%d %B %Y'); m['day']=d.strftime('%A, ')+m['date']; m.setdefault('image',''); m.setdefault('alt','')
     body,_,refs=body.partition('\n===\n')
     out=[]
     for b in body.strip().split('\n\n'):
@@ -29,7 +32,8 @@ for f in sorted(glob.glob('posts/*.md'),reverse=True):
     posts.append(dict(m,slug=os.path.basename(f)[11:-3],html='\n'.join(out),refs=rs))
 def card(p,pre=''):
     u=f'{pre}insights/{p["slug"]}.html'
-    return f'<article><p class="w">{p["topic"]}, {p["date"]}</p><h3><a href="{u}">{html.escape(p["title"])}</a></h3><p class="s">{html.escape(p["summary"])}</p><a class="m" href="{u}">Read the article</a></article>'
+    pic=f'<a class="pic" href="{u}" tabindex="-1" aria-hidden="true"><img src="{pre}{p["image"]}" alt="" width="1600" height="840" loading="lazy"></a>' if p['image'] else ''
+    return f'<article>{pic}<div><p class="w">{p["topic"]}<br><time>Published {p["day"]}</time></p><h3><a href="{u}">{html.escape(p["title"])}</a></h3><p class="s">{html.escape(p["summary"])}</p><a class="m" href="{u}">Read the article</a></div></article>'
 idx=src
 if posts: idx=idx.replace('@@CARDS@@',''.join(card(p) for p in posts[:3])+('<p><a class="m" href="insights.html">All articles</a></p>' if len(posts)>3 else ''))
 else:
@@ -42,7 +46,7 @@ put('index.html',idx)
 if not posts: src=src.replace('<a href="#insights">Insights</a>','')
 base=src[:src.index('<main')]; foot=src[src.index('<footer'):]
 footcss='footer{background:var(--navy);color:#dbe8ee;font-size:15px}footer .in{display:flex;flex-wrap:wrap;gap:8px 32px;justify-content:space-between;padding-block:28px}footer a{color:#fff}'
-def page(title,desc,path,main,up):
+def page(title,desc,path,main,up,img=''):
     t=base+f'<style>{footcss}</style>'+main+foot.replace('href="#top"','href="#"')
     t=re.sub(r'<title>.*?</title>',f'<title>{html.escape(title)}</title>',t)
     t=re.sub(r'<script type="application/ld\+json">.*?</script>','',t)
@@ -52,15 +56,21 @@ def page(title,desc,path,main,up):
     t=re.sub(r'(<meta property="og:description" content=")[^"]*',lambda m:m[1]+html.escape(desc),t)
     t=t.replace('https://www.pegohach.com/"',f'https://www.pegohach.com/{path}"').replace('href="#top"',f'href="{up}index.html"')
     t=re.sub(r'href="#(services|work|insights|writing|about|contact)"',rf'href="{up}index.html#\1"',t)
+    if img: t=t.replace('https://www.pegohach.com/share.png','https://www.pegohach.com/'+img).replace('<meta property="og:image:height" content="630">','<meta property="og:image:height" content="840">').replace('content="1200"','content="1600"').replace('content="website"','content="article"')
     put(path,t)
 acss='''.art{max-width:760px;margin:auto;padding:clamp(36px,6vw,72px) 18px}.art h1{font-size:clamp(38px,5.4vw,60px);color:var(--navy)}.art .w{color:var(--teal);font-weight:600;margin-bottom:14px}.art .lede{font-size:20px;color:var(--soft);margin:20px 0 8px}.art p{margin-top:18px;font-size:17px;line-height:1.7}.art h2{font-size:34px;margin-top:40px}.art ul{margin:16px 0 0;padding-left:22px;font-size:17px}.art li+li{margin-top:8px}
 figure{margin:28px 0;background:var(--pale);padding:24px}figcaption{font-weight:600;margin-bottom:14px}.b{display:flex;align-items:center;gap:12px;margin:9px 0}.b span{width:44px}.b i{height:30px;background:var(--teal)}.b.hi i{background:var(--gold)}.art .src{font-size:14px;color:var(--soft);margin-top:12px}
+.art .share{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:38px;font-size:16px}.share a{border:1.5px solid var(--teal);border-radius:4px;padding:10px 20px;text-decoration:none;font-weight:600}.share a:hover{background:var(--teal);color:#fff}
+.art .by{font-size:15px;color:var(--ink);font-weight:500}.hero{width:100%;height:auto;margin-top:26px;border-radius:4px}
 .end{border-top:2px solid var(--teal);margin-top:44px;padding-top:20px}.art .end p,.art .end ul{font-size:15px;margin-top:10px}'''
 for p in posts:
-    page(p['title'],p['summary'],f'insights/{p["slug"]}.html',f'''<style>{acss}</style><main class="art"><p class="w">{p["topic"]}, {p["date"]}</p><h1>{html.escape(p["title"])}</h1><p class="lede">{html.escape(p["summary"])}</p>
+    page(p['title'],p['summary'],f'insights/{p["slug"]}.html',f'''<style>{acss}</style><main class="art"><p class="w">{p["topic"]}</p><h1>{html.escape(p["title"])}</h1><p class="lede">{html.escape(p["summary"])}</p><p class="by">By Chipego Kafunga Hachinene<br><time>Published {p["day"]}</time></p>{('<img class="hero" src="../'+p["image"]+'" alt="'+html.escape(p["alt"])+'" width="1600" height="840">') if p["image"] else ''}
 {p["html"]}
-<div class="end"><h3>Sources</h3><ul>{p["refs"]}</ul><p>PegoHach Consult commentary is for general information. It does not represent the views of our clients or of any institution our consultants work with, and it is not financial advice.</p><p><a href="../index.html#insights">More insights</a></p></div></main>''','../')
-if posts: page('Insights','Weekly commentary on the economy, agriculture, jobs, health and public finance.','insights.html','<style>.cards{display:grid;gap:36px;max-width:820px}.cards article{border-top:2px solid var(--teal);padding-top:18px}.cards .w{color:var(--teal);font-weight:600;font-size:15px}.cards h3{font-size:32px;margin:6px 0 10px}.cards .m{display:inline-block;padding:12px 0;font-weight:600}</style><main class="in sec"><h1 style="margin-bottom:40px;color:var(--navy)">Insights</h1><div class="cards">'+''.join(card(p) for p in posts)+'</div></main>','')
+<p class="share"><b>Share this article</b><a href="https://www.linkedin.com/sharing/share-offsite/?url={quote(link(p),safe="")}" target="_blank" rel="noopener">LinkedIn</a><a href="https://wa.me/?text={quote(p["title"]+" "+link(p),safe="")}" target="_blank" rel="noopener">WhatsApp</a></p>
+<div class="end"><h3>Sources</h3><ul>{p["refs"]}</ul><p>PegoHach Consult commentary is for general information. Our consultants work on assignments for government and development partners. This article does not represent the views of our clients or of any institution our consultants work with, and it is not financial advice.</p><p><a href="../index.html#insights">More insights</a></p></div></main>''','../',p['image'])
+    if p['image'] and os.path.abspath(os.path.join(OUT,p['image']))!=os.path.abspath(p['image']):
+        os.makedirs(os.path.join(OUT,'images'),exist_ok=True); shutil.copy(p['image'],os.path.join(OUT,p['image']))
+if posts: page('Insights','Weekly commentary on the economy, agriculture, jobs, health and public finance.','insights.html','<style>.cards .pic img{width:100%;height:auto;display:block;margin-bottom:18px;border-radius:4px}.cards{display:grid;gap:36px;max-width:820px}.cards article{border-top:2px solid var(--teal);padding-top:18px}.cards .w{color:var(--teal);font-weight:600;font-size:15px}.cards h3{font-size:32px;margin:6px 0 10px}.cards .m{display:inline-block;padding:12px 0;font-weight:600}</style><main class="in sec"><h1 style="margin-bottom:40px;color:var(--navy)">Insights</h1><div class="cards">'+''.join(card(p) for p in posts)+'</div></main>','')
 if not drafts:
     f=os.path.join(OUT,'index.html'); t=open(f).read()
     open(f,'w').write(t.replace('<title>PegoHach Consult</title>','<title>PegoHach Consult | Economics, public health and M&amp;E consultancy, Lusaka</title>'))
