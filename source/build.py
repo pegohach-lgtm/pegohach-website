@@ -71,13 +71,37 @@ for p in posts:
     if p['image'] and os.path.abspath(os.path.join(OUT,p['image']))!=os.path.abspath(p['image']):
         os.makedirs(os.path.join(OUT,'images'),exist_ok=True); shutil.copy(p['image'],os.path.join(OUT,p['image']))
 if posts: page('Insights','Weekly commentary on the economy, agriculture, jobs, health and public finance.','insights.html','<style>.cards .pic img{width:100%;height:auto;display:block;margin-bottom:18px;border-radius:4px}.cards{display:grid;gap:36px;max-width:820px}.cards article{border-top:2px solid var(--teal);padding-top:18px}.cards .w{color:var(--teal);font-weight:600;font-size:15px}.cards h3{font-size:32px;margin:6px 0 10px}.cards .m{display:inline-block;padding:12px 0;font-weight:600}</style><main class="in sec"><h1 style="margin-bottom:40px;color:var(--navy)">Insights</h1><div class="cards">'+''.join(card(p) for p in posts)+'</div></main>','')
+# Publications: papers/N-slug.md. A paper with text below --- gets its own page with the tags Google Scholar reads.
+papers=[]
+for f in sorted(glob.glob('papers/*.md')):
+    head,_,body=open(f).read().partition('\n---\n')
+    m=dict((l.split(':',1)[0],l.split(':',1)[1].strip()) for l in head.strip().splitlines())
+    papers.append(dict(m,slug=os.path.basename(f)[2:-3],body=body.strip(),names=[' '.join(reversed(a.split(', '))) for a in m['authors'].split('; ')]))
+def cite(p): return f'{html.escape(p["journal"])}, {p["volume"]}({p["issue"]}){", "+p["pages"] if p.get("pages") else ""}, {p["date"][:4]}'
+def doi(p): return 'https://doi.org/'+p['doi']
+def names(p): return html.escape(p['names'][0] if len(p['names'])==1 else ', '.join(p['names'][:-1])+' and '+p['names'][-1])
+if papers:
+    for p in papers:
+        if not p['body']: continue
+        lic='<p class="src">{0}. <a href="{1}">Read the licence</a></p>'.format(*map(str.strip,p['licence'].split('|'))) if p.get('licence') else ''
+        path=f'publications/{p["slug"]}.html'
+        page(p['title'],f'{p["heading"]} of a journal article by {names(p)}, {p["date"][:4]}.',path,f'''<style>{acss}.art{{overflow-wrap:anywhere}}.art h1{{font-size:clamp(32px,4.2vw,46px)}}</style><main class="art"><p class="w">Journal article</p><h1>{html.escape(p["title"])}</h1><p class="by">{names(p)}</p><p class="cj"><i>{html.escape(p["journal"])}</i>, {cite(p)[len(html.escape(p["journal"]))+2:]}</p><h2>{p["heading"]}</h2>
+{"".join(f"<p>{inline(b)}</p>" for b in p["body"].split(chr(10)*2))}
+{lic}<p><b>Keywords:</b> {html.escape(p["keywords"])}</p><p><b>DOI:</b> <a href="{doi(p)}">{doi(p)}</a></p><p class="share"><a href="{doi(p)}" target="_blank" rel="noopener">Read the full article</a></p><div class="end"><p><a href="../publications.html">All publications</a></p></div></main>''','../')
+        tags=[('title',p['title'])]+[('author',a) for a in p['authors'].split('; ')]+[('publication_date',p['date']),('journal_title',p['journal']),('volume',p['volume']),('issue',p['issue']),('issn',p.get('issn')),('doi',p['doi']),('abstract_html_url','https://www.pegohach.com/'+path)]+list(zip(('firstpage','lastpage'),p['pages'].split('-') if p.get('pages') else ()))
+        f=os.path.join(OUT,path); t=open(f).read()
+        open(f,'w').write(t.replace('</head>',''.join(f'<meta name="citation_{k}" content="{html.escape(v)}">\n' for k,v in tags if v)+'</head>'))
+    def row(p):
+        own=f'<a href="publications/{p["slug"]}.html">{p["heading"]}</a>' if p['body'] else ''
+        return f'<li><h2>{html.escape(p["title"])}</h2><p>{names(p)}</p><p><i>{html.escape(p["journal"])}</i>, {cite(p)[len(html.escape(p["journal"]))+2:]}</p><p class="l">{own}<a href="{doi(p)}" target="_blank" rel="noopener">Full article</a></p></li>'
+    page('Publications','Journal articles by Chipego Kafunga Hachinene on economic growth, agricultural cooperatives and access to finance in Zambia.','publications.html','<style>.pl{list-style:none;margin:0;padding:0;max-width:860px;display:grid;gap:34px}.pl li{border-top:2px solid var(--teal);padding-top:18px}.pl h2{font-size:30px;line-height:1.12;margin-bottom:10px}.pl p{margin-top:4px}.pl .l a{display:inline-block;padding:12px 0;margin-right:26px;font-weight:600}</style><main class="in sec"><h1 style="color:var(--navy)">Publications</h1><p style="margin:16px 0 40px;font-size:18px;max-width:56ch">Peer-reviewed journal articles by Chipego Kafunga Hachinene. His newspaper articles are on the <a href="index.html#writing">home page</a>. See also his <a href="https://scholar.google.com/citations?user=k5s4kZcAAAAJ" target="_blank" rel="noopener">Google Scholar profile</a>.</p><ul class="pl">'+''.join(map(row,papers))+'</ul></main>','')
 if not drafts:
     f=os.path.join(OUT,'index.html'); t=open(f).read()
     open(f,'w').write(t.replace('<title>PegoHach Consult</title>','<title>PegoHach Consult | Economics, public health and M&amp;E consultancy, Lusaka</title>'))
     page('Page not found','The page you asked for is not on the PegoHach Consult website.','404.html','<main class="in sec" style="min-height:52vh"><h1 style="color:var(--navy)">Page not found</h1><p style="margin:18px 0 28px;max-width:48ch">The page may have moved or the address may be mistyped.</p><a class="btn" href="/">Go to the home page</a></main>','/')
     f=os.path.join(OUT,'404.html'); t=open(f).read()
     open(f,'w').write(re.sub(r'<link rel="canonical"[^>]*>','<meta name="robots" content="noindex">',t).replace('/index.html','/'))
-    urls=['']+(['insights.html'] if posts else [])+[f'insights/{p["slug"]}.html' for p in posts]
+    urls=['']+(['insights.html'] if posts else [])+[f'insights/{p["slug"]}.html' for p in posts]+(['publications.html'] if papers else [])+[f'publications/{p["slug"]}.html' for p in papers if p['body']]
     put('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join(f'<url><loc>https://www.pegohach.com/{u}</loc></url>' for u in urls)+'</urlset>\n')
     put('robots.txt','User-agent: *\nAllow: /\nSitemap: https://www.pegohach.com/sitemap.xml\n')
 print([p['slug'] for p in posts])
