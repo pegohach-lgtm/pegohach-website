@@ -84,6 +84,8 @@ if papers:
     for p in papers:
         if not p['body']: continue
         lic='<p class="src">{0}. <a href="{1}">Read the licence</a></p>'.format(*map(str.strip,p['licence'].split('|'))) if p.get('licence') else ''
+        if p.get('credit'): lic+='<p class="src">{0}. <a href="{1}">View the article on the journal\'s website</a></p>'.format(*map(html.escape,map(str.strip,p['credit'].split('|'))))
+        if p.get('citation'): lic+=f'<p><b>Cite as:</b> {html.escape(p["citation"])} {doi(p)}</p>'
         path=f'publications/{p["slug"]}.html'
         page(p['title'],f'{p["heading"]} of a journal article by {names(p)}, {p["date"][:4]}.',path,f'''<style>{acss}.art{{overflow-wrap:anywhere}}.art h1{{font-size:clamp(32px,4.2vw,46px)}}</style><main class="art"><p class="w">Journal article</p><h1>{html.escape(p["title"])}</h1><p class="by">{names(p)}</p><p class="cj"><i>{html.escape(p["journal"])}</i>, {cite(p)[len(html.escape(p["journal"]))+2:]}</p><h2>{p["heading"]}</h2>
 {"".join(f"<p>{inline(b)}</p>" for b in p["body"].split(chr(10)*2))}
