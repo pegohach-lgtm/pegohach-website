@@ -9,12 +9,32 @@ OUT=os.environ.get('OUT') or ('..' if os.path.basename(os.getcwd())=='source' el
 mark='data:image/png;base64,'+base64.b64encode(open('mark.png','rb').read()).decode()
 src=open('body.html').read()
 def inline(t):
-    return re.sub(r'\*\*(.+?)\*\*',r'<strong>\1</strong>',html.escape(t,quote=False))
+    t=re.sub(r'\*\*(.+?)\*\*',r'<strong>\1</strong>',html.escape(t,quote=False))
+    return re.sub(r'\[([^\]]+)\]\((https://[^)\s]+)\)',r'<a href="\2">\1</a>',t)
 def chart(block):
     """[chart] Title / label | value | (optional *) rows / Source: ... last line"""
     L=block.splitlines(); rows=[[x.strip() for x in l.split('|')] for l in L[1:-1]]
     top=max(float(r[1]) for r in rows)
-    return f'<figure><figcaption>{inline(L[0][7:].strip())}</figcaption>'+''.join(f'<div class="b{" hi" if len(r)>2 else ""}"><span>{r[0]}</span><i style="width:{float(r[1])/top*78:.0f}%"></i><b>{r[1]}</b></div>' for r in rows)+f'<p class="src">{inline(L[-1])}</p></figure>'
+    wide=' style="flex:0 0 150px;width:150px"' if max(len(r[0]) for r in rows)>5 else ''
+    bar=lambda r: f'calc((100% - 214px)*{float(r[1])/top:.3f})' if wide else f'{float(r[1])/top*78:.0f}%'
+    return f'<figure><figcaption>{inline(L[0][7:].strip())}</figcaption>'+''.join(f'<div class="b{" hi" if len(r)>2 else ""}"><span{wide}>{r[0]}</span><i style="width:{bar(r)}"></i><b>{r[1]}</b></div>' for r in rows)+f'<p class="src">{inline(L[-1])}</p></figure>'
+def gap(block):
+    """[gap] Title / label | lower series | upper series rows (first two cells of line 2 name the series) / Source: ... Two lines with the gap between them shaded."""
+    L=block.splitlines(); n=[x.strip() for x in L[1].split('|')]; R=[[x.strip() for x in l.split('|')] for l in L[2:-1]]
+    A=[float(r[1]) for r in R]; B=[float(r[2]) for r in R]; lo=min(A+B); hi=max(A+B)
+    X=lambda i:34+i*332/(len(R)-1); Y=lambda v:52+(hi-v)/(hi-lo)*150
+    pt=lambda V:' '.join(f'{X(i):.1f},{Y(v):.1f}' for i,v in enumerate(V))
+    T=lambda x,y,t,w=400,c='#10243c':f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="middle" font-size="12.5" font-weight="{w}" fill="{c}">{t}</text>'
+    say=html.escape('; '.join(f'{r[0]}: {n[1].lower()} {r[1]}, {n[0].lower()} {r[2]}' for r in R))
+    s=f'<svg viewBox="0 0 400 262" role="img" aria-label="{say}" style="display:block;width:100%;max-width:600px;height:auto;margin-top:14px;font-family:inherit">'
+    s+=f'<polygon points="{pt(B)} {" ".join(reversed(pt(A).split()))}" fill="#e9ad3c" fill-opacity=".32"/>'
+    s+=''.join(f'<line x1="{X(i):.1f}" x2="{X(i):.1f}" y1="{Y(B[i]):.1f}" y2="{Y(A[i]):.1f}" stroke="#c6d5da"/>' for i in range(len(R)))
+    for V,c,up in ((B,'#a8480f',1),(A,'#0d5f73',0)):
+        s+=f'<polyline points="{pt(V)}" fill="none" stroke="{c}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>'
+        s+=''.join(f'<circle cx="{X(i):.1f}" cy="{Y(v):.1f}" r="4.5" fill="{c}" stroke="#e4eff1" stroke-width="2"><title>{R[i][0]}: {v}</title></circle>'+T(X(i),Y(v)+(-11 if up else 20),f'{v}',600) for i,v in enumerate(V))
+    s+=''.join(T(X(i),252,r[0],400,'#48586b') for i,r in enumerate(R))
+    s+=f'<g font-size="13" fill="#10243c"><path d="M6 12h20" stroke="#a8480f" stroke-width="3"/><text x="32" y="16.500">{n[0]}</text><path d="M126 12h20" stroke="#0d5f73" stroke-width="3"/><text x="152" y="16.500">{n[1]}</text><rect x="246" y="5" width="20" height="14" fill="#e9ad3c" fill-opacity=".45"/><text x="272" y="16.500">{n[2]}</text></g></svg>'
+    return f'<figure><figcaption>{inline(L[0][5:].strip())}</figcaption>{s}<p class="src">{inline(L[-1])}</p></figure>'
 posts=[]
 for f in sorted(glob.glob('posts/*.md'),reverse=True):
     head,body=open(f).read().split('\n---\n',1)
@@ -25,6 +45,7 @@ for f in sorted(glob.glob('posts/*.md'),reverse=True):
     out=[]
     for b in body.strip().split('\n\n'):
         if b.startswith('[chart]'): out.append(chart(b))
+        elif b.startswith('[gap]'): out.append(gap(b))
         elif b.startswith('## '): out.append(f'<h2>{inline(b[3:])}</h2>')
         elif b.startswith('- '): out.append('<ul>'+''.join(f'<li>{inline(l[2:])}</li>' for l in b.splitlines())+'</ul>')
         else: out.append(f'<p>{inline(b)}</p>')
@@ -33,9 +54,14 @@ for f in sorted(glob.glob('posts/*.md'),reverse=True):
 def card(p,pre=''):
     u=f'{pre}insights/{p["slug"]}.html'
     pic=f'<a class="pic" href="{u}" aria-label="Read the article: {html.escape(p["title"])}"><img src="{pre}{p["image"]}" alt="{html.escape(p["alt"])}" width="1600" height="840" loading="lazy"></a>' if p['image'] else ''
-    return f'<article>{pic}<div><p class="w">{p["topic"]}<br><time>Published {p["day"]}</time></p><h3><a href="{u}">{html.escape(p["title"])}</a></h3><p class="s">{html.escape(p["summary"])}</p><a class="m" href="{u}">Read the article</a></div></article>'
+    return f'<article>{pic}<div><p class="w">{"Issue "+str(p["no"])+", " if len(posts)>1 else ""}{p["topic"]}<br><time>Published {p["day"]}</time></p><h3><a href="{u}">{html.escape(p["title"])}</a></h3><p class="s">{html.escape(p["summary"])}</p><a class="m" href="{u}">Read the article</a></div></article>'
 idx=src
-if posts: idx=idx.replace('@@CARDS@@',''.join(card(p) for p in posts[:3])+('<p><a class="m" href="insights.html">All articles</a></p>' if len(posts)>3 else ''))
+# Home page: the newest issue in full, then links to the earlier ones and to the page that lists them all.
+def issues(ps,pre=''):
+    return '<ul class="iss">'+''.join(f'<li><a href="{pre}insights/{p["slug"]}.html">{html.escape(p["title"])}</a><span>Issue {p["no"]}, {p["date"]}</span></li>' for p in ps)+'</ul>'
+for i,p in enumerate(posts): p['no']=len(posts)-i
+isscss='<style>.iss{list-style:none;margin:0;padding:0}.iss li{display:flex;flex-wrap:wrap;gap:2px 24px;justify-content:space-between;padding:14px 0;border-top:1px solid rgba(120,150,165,.45)}.iss a{font-weight:600}.iss span{font-size:15px}.ear{margin-top:48px}.ear h3{font-size:26px;margin-bottom:16px}.ins .ear a{color:#fff}.ins .ear span{color:#dbe8ee}.ear>p a{display:inline-block;padding:14px 0;font-weight:600}</style>'
+if posts: idx=idx.replace('@@CARDS@@</div>',card(posts[0])+'</div>'+(isscss+'<div class="ear"><h3>Earlier issues</h3>'+issues(posts[1:5])+'<p><a href="insights.html">See all issues</a></p></div>' if len(posts)>1 else ''))
 else:
     idx=idx.replace(' weekly Insights commentary,','')
     idx=re.sub(r'<style>\n\.ins\{.*?</section>\n','',idx,flags=re.S).replace('<a href="#insights">Insights</a>','')
@@ -67,10 +93,10 @@ for p in posts:
     page(p['title'],p['summary'],f'insights/{p["slug"]}.html',f'''<style>{acss}</style><main class="art"><p class="w">{p["topic"]}</p><h1>{html.escape(p["title"])}</h1><p class="lede">{html.escape(p["summary"])}</p><p class="by">By Chipego Kafunga Hachinene<br><time>Published {p["day"]}</time></p>{('<img class="hero" src="../'+p["image"]+'" alt="'+html.escape(p["alt"])+'" width="1600" height="840">') if p["image"] else ''}
 {p["html"]}
 <p class="share"><b>Share this article</b><a href="https://www.linkedin.com/sharing/share-offsite/?url={quote(link(p),safe="")}" target="_blank" rel="noopener">LinkedIn</a><a href="https://wa.me/?text={quote(p["title"]+" "+link(p),safe="")}" target="_blank" rel="noopener">WhatsApp</a></p>
-<div class="end"><h3>Sources</h3><ul>{p["refs"]}</ul><p>PegoHach Consult commentary is for general information. Our consultants work on assignments for government and development partners. This article does not represent the views of our clients or of any institution our consultants work with, and it is not financial advice.</p><p><a href="../index.html#insights">More insights</a></p></div></main>''','../',p['image'])
+<div class="end"><h3>Sources</h3><ul>{p["refs"]}</ul>{'<p>'+html.escape(p["credit"])+'</p>' if p.get("credit") else ''}<p>PegoHach Consult commentary is for general information. Our consultants work on assignments for government and development partners. This article does not represent the views of our clients or of any institution our consultants work with, and it is not financial advice.</p><p><a href="../index.html#insights">More insights</a></p></div></main>''','../',p['image'])
     if p['image'] and os.path.abspath(os.path.join(OUT,p['image']))!=os.path.abspath(p['image']):
         os.makedirs(os.path.join(OUT,'images'),exist_ok=True); shutil.copy(p['image'],os.path.join(OUT,p['image']))
-if posts: page('Insights','Weekly commentary on the economy, agriculture, jobs, health and public finance.','insights.html','<style>.cards .pic img{width:100%;height:auto;display:block;margin-bottom:18px;border-radius:4px}.cards{display:grid;gap:36px;max-width:820px}.cards article{border-top:2px solid var(--teal);padding-top:18px}.cards .w{color:var(--teal);font-weight:600;font-size:15px}.cards h3{font-size:32px;margin:6px 0 10px}.cards .m{display:inline-block;padding:12px 0;font-weight:600}</style><main class="in sec"><h1 style="margin-bottom:40px;color:var(--navy)">Insights</h1><div class="cards">'+''.join(card(p) for p in posts)+'</div></main>','')
+if posts: page('Insights','Weekly commentary on the economy, agriculture, jobs, health and public finance.','insights.html','<style>.cards .pic img{width:100%;height:auto;display:block;margin-bottom:18px;border-radius:4px}.cards{display:grid;gap:36px;max-width:820px}.cards article{border-top:2px solid var(--teal);padding-top:18px}.cards .w{color:var(--teal);font-weight:600;font-size:15px}.cards h3{font-size:32px;margin:6px 0 10px}.cards .m{display:inline-block;padding:12px 0;font-weight:600}</style><main class="in sec"><h1 style="margin-bottom:12px;color:var(--navy)">Insights</h1><p style="margin-bottom:40px;max-width:56ch">Every issue of our commentary, newest first.</p><div class="cards">'+''.join(card(p) for p in posts)+'</div></main>','')
 # Publications: papers/N-slug.md. A paper with text below --- gets its own page with the tags Google Scholar reads.
 papers=[]
 for f in sorted(glob.glob('papers/*.md')):
