@@ -170,6 +170,32 @@ footer{background:var(--navy);color:#dbe8ee;font-size:15px}footer .in{display:fl
 <address><a href="tel:+260967442634">+260 967 442 634 (WhatsApp)</a><a href="tel:+260978104571">+260 978 104 571</a><span>4 on Bishops, Africa Works, Lusaka, Zambia</span></address></div>
 <div class="ask"><h3>Helpful to include</h3><ul><li>The question or decision the work should inform</li><li>Your organisation and who will use the findings</li><li>Where the work will take place</li><li>Your deadline and, if you have them, terms of reference and a budget range</li></ul></div>
 </div></section>
+<style>
+.mail{border:0;border-top:4px solid var(--gold);padding:30px 32px 26px;width:min(430px,calc(100vw - 32px));margin:auto;color:var(--ink);background:#fff}
+.mail::backdrop{background:rgba(6,35,71,.6)}
+.mail h2{font-size:30px;line-height:1.1;color:var(--navy);margin:0 0 6px}.mail p{margin:0 0 16px}
+.mail a,.mail button{display:block;width:100%;box-sizing:border-box;text-align:left;font:inherit;font-weight:600;padding:13px 16px;margin:0 0 8px;border:1px solid var(--line);background:#fff;color:var(--teal);text-decoration:none;cursor:pointer}
+.mail a:hover,.mail button:hover{background:var(--pale)}.mail a:focus-visible,.mail button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.mail .x{border:0;text-align:center;color:var(--soft);margin:6px 0 0;padding:8px}
+</style>
+<dialog class="mail" id="mail" aria-labelledby="mailh"><h2 id="mailh">Send us an email</h2><p>To consult@pegohach.com. Choose the email you use:</p>
+<a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=consult%40pegohach.com" target="_blank" rel="noopener">Gmail</a>
+<a href="https://outlook.live.com/mail/0/deeplink/compose?to=consult%40pegohach.com" target="_blank" rel="noopener">Outlook or Hotmail (personal)</a>
+<a href="https://outlook.office.com/mail/deeplink/compose?to=consult%40pegohach.com" target="_blank" rel="noopener">Outlook (work or school)</a>
+<a href="mailto:consult@pegohach.com" data-app>Email program on this computer</a>
+<button type="button" data-copy>Copy the email address</button>
+<button type="button" class="x" data-close>Close</button></dialog>
+<script>
+(function(){var d=document.getElementById('mail'),n=navigator;
+var phone=/Android|iPhone|iPad|iPod|Mobile/i.test(n.userAgent)||(/Mac/.test(n.platform)&&n.maxTouchPoints>1);
+if(phone||!d.showModal)return;
+document.querySelectorAll('a[href^="mailto:"]:not([data-app])').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();d.showModal()})});
+var c=d.querySelector('[data-copy]'),t=c.textContent;
+c.addEventListener('click',function(){var ok=function(){c.textContent='Copied: consult@pegohach.com'},no=function(){c.textContent='consult@pegohach.com'};n.clipboard?n.clipboard.writeText('consult@pegohach.com').then(ok,no):no()});
+d.addEventListener('close',function(){c.textContent=t});
+d.addEventListener('click',function(e){if(e.target===d||e.target.closest('a,[data-close]'))d.close()});
+})();
+</script>
 </main>
 <footer><div class="in"><span>© 2026 PegoHach Consult, Lusaka, Zambia</span><span>Where data meets destiny, and vision becomes impact</span><a href="#top">Back to top</a></div></footer>
 </body></html>
